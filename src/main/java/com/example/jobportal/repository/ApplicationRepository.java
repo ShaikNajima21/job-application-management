@@ -6,6 +6,6 @@ import java.util.List;
 
 public interface ApplicationRepository extends JpaRepository<Application, Long> {
     boolean existsByJobIdAndCandidateId(Long jobId, Long candidateId);
-
     List<Application> findByCandidateId(Long candidateId);
+    List<Application> findByJobRecruiterEmail(String email);
 }

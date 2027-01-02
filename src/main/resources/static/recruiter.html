@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Recruiter</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<h1>Recruiter Page</h1>
+
+<div class="box">
+    <input id="email" type="email" placeholder="Recruiter email">
+    <input id="password" type="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+    <p id="message"></p>
+</div>
+
+<div class="box">
+    <h3>Post a job</h3>
+    <input id="title" placeholder="Title">
+    <input id="location" placeholder="Location">
+    <input id="description" placeholder="Description">
+    <button onclick="postJob()">Post</button>
+</div>
+
+<h3>Applicants</h3>
+<button onclick="loadApplicants()">Refresh</button>
+<div id="list"></div>
+
+<script>
+    let token = null;
+    const value = id => document.getElementById(id).value;
+    const show = text => document.getElementById('message').textContent = text;
+
+    function send(method, url, data) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers.Authorization = 'Bearer ' + token;
+        return fetch(url, { method, headers, body: data ? JSON.stringify(data) : undefined });
+    }
+
+    async function login() {
+        token = null;
+        document.getElementById('list').textContent = '';
+        const res = await send('POST', '/api/auth/login',
+            { email: value('email'), password: value('password') });
+        if (!res.ok) return show('Wrong email or password');
+        token = (await res.json()).token;
+        show('Logged in as ' + value('email'));
+        loadApplicants();
+    }
+
+    async function postJob() {
+        const res = await send('POST', '/api/jobs', {
+            title: value('title'),
+            location: value('location'),
+            description: value('description')
+        });
+        if (!res.ok) return alert('Failed. Login as a recruiter and fill all fields.');
+        alert('Job posted');
+        for (const id of ['title', 'location', 'description']) {
+            document.getElementById(id).value = '';
+        }
+    }
+
+    async function loadApplicants() {
+        const res = await send('GET', '/api/recruiter/applications');
+        const list = document.getElementById('list');
+        list.textContent = '';
+        if (!res.ok) return alert('Please login as a recruiter');
+        const items = await res.json();
+        if (!items.length) list.textContent = 'No applicants yet';
+        for (const item of items) {
+            const card = document.createElement('div');
+            card.className = 'box';
+            card.textContent = item.candidate.name + ' (' + item.candidate.email + ') | '
+                + item.job.title + ' | ' + item.status + ' ';
+            for (const status of ['SHORTLISTED', 'REJECTED', 'HIRED']) {
+                const button = document.createElement('button');
+                button.textContent = status;
+                button.onclick = async () => {
+                    const result = await send('PATCH',
+                        '/api/applications/' + item.id + '/status?status=' + status);
+                    if (!result.ok) return alert('Could not update. Please login again.');
+                    loadApplicants();
+                };
+                card.append(button, ' ');
+            }
+            list.appendChild(card);
+        }
+    }
+</script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Job Portal</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<h1>Job Portal</h1>
+
+<div class="box">
+    <h3>Login or Register</h3>
+    <input id="name" placeholder="Name (register only)">
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password (8+ characters)">
+    <select id="role">
+        <option value="CANDIDATE">Candidate</option>
+        <option value="RECRUITER">Recruiter</option>
+    </select>
+    <button onclick="login()">Login</button>
+    <button onclick="register()">Register</button>
+    <p id="message"></p>
+</div>
+
+<button onclick="myApplications()">My Applications</button>
+<div id="mine"></div>
+
+<h3>Jobs</h3>
+<input id="keyword" placeholder="Search job title">
+<button onclick="loadJobs()">Search</button>
+<div id="list"></div>
+
+<script>
+    let token = null;
+    const value = id => document.getElementById(id).value;
+    const show = text => document.getElementById('message').textContent = text;
+    const auth = () => ({ Authorization: 'Bearer ' + token });
+
+    function post(url, data) {
+        return fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+    }
+
+    async function register() {
+        const response = await post('/api/auth/register', {
+            name: value('name'), email: value('email'),
+            password: value('password'), role: value('role')
+        });
+        if (response.ok) return show('Registered. Now click Login.');
+        const error = await response.json();
+        show(Object.values(error).join(', '));
+    }
+
+    async function login() {
+        const response = await post('/api/auth/login', {
+            email: value('email'), password: value('password')
+        });
+        if (!response.ok) return show('Wrong email or password');
+        token = (await response.json()).token;
+        document.getElementById('mine').textContent = '';
+        show('Logged in as ' + value('email'));
+    }
+
+    async function apply(jobId) {
+        if (!token) return alert('Please login as a candidate first');
+        const response = await fetch('/api/jobs/' + jobId + '/apply', {
+            method: 'POST', headers: auth()
+        });
+        if (response.ok) return alert('Applied successfully');
+        if (response.status === 409) return alert('You already applied');
+        if (response.status === 403) return alert('Only candidates can apply');
+        alert('Could not apply. Please login again.');
+    }
+
+    async function myApplications() {
+        if (!token) return alert('Please login as a candidate first');
+        const response = await fetch('/api/applications', { headers: auth() });
+        if (!response.ok) return alert('Login as a candidate to see applications');
+        const items = await response.json();
+        const box = document.getElementById('mine');
+        box.textContent = items.length ? '' : 'No applications yet';
+        for (const item of items) {
+            const row = document.createElement('div');
+            row.className = 'job';
+            row.textContent = item.job.title + ' : ' + item.status;
+            box.appendChild(row);
+        }
+    }
+
+    async function loadJobs() {
+        const response = await fetch('/api/jobs?keyword=' + encodeURIComponent(value('keyword')));
+        const jobs = await response.json();
+        const list = document.getElementById('list');
+        list.textContent = jobs.length ? '' : 'No jobs found';
+        for (const job of jobs) {
+            const card = document.createElement('div');
+            card.className = 'job';
+            card.textContent = job.title + ' | ' + job.location + ' | ' + job.description;
+            const button = document.createElement('button');
+            button.textContent = 'Apply';
+            button.onclick = () => apply(job.id);
+            card.append(' ', button);
+            list.appendChild(card);
+        }
+    }
+    loadJobs();
+</script>
+</body>
+</html>
